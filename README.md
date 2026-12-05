@@ -2,7 +2,7 @@
 
 DSH 记忆插件：BM25 + 向量混合检索，三层注入通道，冻结策略保前缀缓存命中。
 
-当前版本 **0.4.7**。变更记录见 [版本历史](#版本历史)（按版本 + 时间线）。
+当前版本 **0.4.8**。变更记录见 [版本历史](#版本历史)（按版本 + 时间线）。
 
 - **混合召回** —— 词法（BM25，jieba 分词；缺失时退回中文 1-gram + 2-gram）与语义（embedding）双路并行，RRF 融合
 - **相关性闸门** —— 余弦阈值 + **IDF 实词判据**双保险；查询里没有可检索的实词时**宁可一条不注入**
@@ -664,6 +664,18 @@ ctx.slots.register({ name: 'sidebar.right.pane.tab', key: 'vcprag' }, AppShell)
 
 选择器全部取 mnemon 验证过的那几个，命中任一即可：`[data-pane="sidebar"]`、`[class*="sidebarCol"]`、`.dshDesktopUpstreamSidebar`。全都找不到时就什么都不做（不报错、不阻塞其它功能）。
 
+### 插入位置：新版插在 `newSessionRow` 的同级，不插进行内
+
+宿主 0.2.2+ 的侧栏把「新建会话」按钮包进了 `newSessionRow`，行内还有 `[data-slot="sidebar.session.action"]` 这个 `display:contents` 的 HOC 锚点。如果按老逻辑往锚点或按钮旁边插，入口会变成该行的**第二个 flex 子项**，把「新建会话」挤窄一半——界面不报错，只是按钮变形。
+
+现在的判定顺序：
+
+1. `sidebarRoot()` 先找 `[class*="newSessionRow"]`，用它的**父节点**当内容根（比 `firstElementChild` 稳，宿主结构一变也不会选错层）
+2. `placeEntry()` 找到按钮所属的 `newSessionRow`，插到它的**同级**位置（`row.nextSibling` 之前），即整行下方
+3. 没有 `newSessionRow` 时才走旧版分支：`logoRow` 下方，再退到按钮本身旁边
+
+两处都靠 `closest('[class*="newSessionRow"]')` 判版本，不依赖宿主版本号字符串。
+
 ## UI 四个页面
 
 左导航 + 分页，每页自己带页头（眉标 / 标题 / 说明 / 操作）。四页**同时挂载**，切页只改 `data-active` 靠 CSS 显隐 —— 来回切时设置页的草稿不会丢。
@@ -968,6 +980,22 @@ node migrate-mnemon.mjs <源目录> <目标日记目录>
 
 <a id="changelog"></a>
 ## 版本历史
+
+```
+0.4.8 (2026-12-05 08:06)
+```
+
+**侧栏入口插错层，把宿主的「新建会话」按钮挤窄了一半。**
+
+宿主新版侧栏把「新建会话」包进了 `newSessionRow`，行内还有一个 `[data-slot="sidebar.session.action"]` 的 `display:contents` HOC 锚点。原来的 `placeEntry()` 走 `closest('[class*="logoRow"]')`，找不到就退到按钮本身旁边——结果入口按钮变成 `newSessionRow` 的第二个 flex 子项，与「新建会话」抢同一行宽度，按钮被挤窄。界面上不报任何错，只是变形。
+
+改动：
+
+- `sidebarRoot()` 优先取 `[class*="newSessionRow"]` 的**父节点**作为侧栏内容根，不再靠 `firstElementChild` 猜层级。
+- `placeEntry()` 先 `closest('[class*="newSessionRow"]')`：命中就插到该行的**同级**（`row.nextSibling` 之前），即整行下方；未命中才走旧版 `logoRow` 分支。版本判定靠 DOM 结构，不读宿主版本号字符串。
+- README「自愈」一节补出「插入位置」小节，把两种宿主结构下的落点写清楚。
+
+只改 `ui/client.js` 的入口挂载逻辑，面板、召回、索引路径未动。
 
 ```
 0.4.6 (2026-11-21 22:40)

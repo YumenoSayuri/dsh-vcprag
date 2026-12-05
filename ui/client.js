@@ -2412,6 +2412,10 @@ window.__ModuleLoader__.load({
         '[data-pane="sidebar"], [class*="sidebarCol"], .dshDesktopUpstreamSidebar'
       )
       if (column === null) return null
+      // 新版（0.2.2+）：newSessionRow 的父节点就是侧栏内容根。
+      // 优先用它，避免 firstElementChild 在结构变化后选错层。
+      var row = column.querySelector('[class*="newSessionRow"]')
+      if (row !== null && row.parentElement !== null) return row.parentElement
       var logo = column.querySelector('[class*="logoRow"]')
       return (logo && logo.parentElement) || column.firstElementChild
     }
@@ -2495,8 +2499,22 @@ window.__ModuleLoader__.load({
     function placeEntry(root) {
       var anchor = newSessionButton(root)
       if (anchor === null) return false
-      var row = anchor.closest('[class*="logoRow"]')
-      var base = row !== null && row.parentElement === root ? row : anchor
+
+      // 新版侧边栏（0.2.2+）把「新建会话」包进了 newSessionRow，
+      // 行内还有 [data-slot="sidebar.session.action"] 这个 display:contents
+      // 的 HOC 锚点。插进锚点会变成该行的第二个 flex 子项，把新建按钮挤窄。
+      // 正确做法：插到 newSessionRow 的**同级**，即整行下方。
+      var row = anchor.closest('[class*="newSessionRow"]')
+      if (row !== null && row.parentElement !== null) {
+        var rowParent = row.parentElement
+        if (entryNode !== null && entryNode.parentElement === rowParent) return true
+        rowParent.insertBefore(entryNode, row.nextSibling)
+        return true
+      }
+
+      // 旧版侧边栏：logoRow 下方
+      var logo = anchor.closest('[class*="logoRow"]')
+      var base = logo !== null && logo.parentElement === root ? logo : anchor
       var parent = base.parentElement
       if (parent === null) return false
       if (entryNode !== null && entryNode.parentElement === parent) return true
